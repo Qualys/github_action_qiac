@@ -135,6 +135,8 @@ jobs:
 
 ### Scan IaC in your repository on push/pull request/scheduled event with the step of uploading SARIF file on GitHub.
 Note: Upload SARIF file Step will upload your scan report on GitHub and it will show all security alerts(if any) under **Security -> Code scanning alerts** tab.
+
+The upload job needs `security-events: write` to submit results. For private repositories, enable GitHub Code Security and also add `actions: read` to the job permissions. [GitHub SARIF upload requirements](https://docs.github.com/en/code-security/how-tos/find-and-fix-code-vulnerabilities/integrate-with-existing-tools/upload-sarif-file)
 ```yaml
 name: Qualys IAC Scan 
 on:
@@ -150,6 +152,9 @@ jobs:
     Qualys_iac_scan:
         runs-on: ubuntu-latest
         name: Qualys IaC Scan
+        permissions:
+            contents: read
+            security-events: write
         steps:
           - name: Checkout
             uses: actions/checkout@v5 
@@ -167,7 +172,7 @@ jobs:
               directory: 'path of directory to scan (optional)'
           
           - name: Upload SARIF file
-            uses: github/codeql-action/upload-sarif@v3
+            uses: github/codeql-action/upload-sarif@v4
             if: always() 
             with:
                  sarif_file: response.sarif
