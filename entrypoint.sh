@@ -94,27 +94,41 @@ try:
 except subprocess.CalledProcessError:
     sys.exit("[ERROR] Cannot determine changed files. Use fetch-depth: 0 and ensure the comparison commit is available.")
 
-workspace = Path.cwd()
+workspace = Path.cwd().resolve()
+regular_modes = (b"100644", b"100755")
 files = []
 entries = iter(records.split(b"\0"))
 for metadata, raw_path in zip(entries, entries):
     mode = metadata.split()[1]
     source = Path(os.fsdecode(raw_path))
     if mode == b"120000":
-        if not source.is_file() or not source.resolve().is_relative_to(workspace):
+        if not source.is_file():
             continue
-    elif mode not in (b"100644", b"100755"):
+        resolved = source.resolve()
+        if not resolved.is_relative_to(workspace):
+            continue
+        # A link may stage a tracked file, but never local checkout metadata or generated files.
+        tracked = subprocess.check_output(
+            ["git", "--literal-pathspecs", "ls-tree", "-z", "HEAD", "--", str(resolved.relative_to(workspace))]
+        )
+        if tracked.split(b" ", 1)[0] not in regular_modes:
+            continue
+    elif mode in regular_modes:
+        resolved = source.resolve()
+        if resolved != workspace / source:
+            sys.exit(f"[ERROR] Changed file {str(source)!r} no longer matches its checkout path.")
+    else:
         continue  # The scanner stages files, not submodule directories.
-    files.append(source)
+    files.append((source, resolved))
 
 if files:
     staging = Path(tempfile.mkdtemp(prefix="qiacscanfolder_", dir=workspace))
     try:
         print("The following changed files were staged for scanning:", file=sys.stderr)
-        for source in files:
+        for source, resolved in files:
             destination = staging / source
             destination.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy(source, destination)
+            shutil.copy(resolved, destination)
             print(f"  {str(source)!r}", file=sys.stderr)
     except OSError:
         shutil.rmtree(staging, ignore_errors=True)

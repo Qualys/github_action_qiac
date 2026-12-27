@@ -26,7 +26,7 @@ Note: the `actions/checkout` step is required to run before the scan action, oth
 ## Usage Examples
 
 ### Scan IaC in your repository on push event
-For pushes to an existing branch, the action scans added or changed files between the previous tip and the pushed commit. Use `fetch-depth: 0` and make sure the previous tip is available in the checkout. For a newly created ref, the action compares the pushed commit with its first parent. If Git cannot resolve the comparison commit, run the action manually to scan the configured directory.
+For pushes to an existing branch, the action scans added or changed files between the previous tip and the pushed commit. Use `fetch-depth: 0` and make sure the previous tip is available in the checkout. For a newly created ref, the action compares the pushed commit with its first parent. If Git cannot resolve the comparison commit, run the action manually to scan the configured directory. Symbolic links are staged only when they resolve to a tracked regular file in the checkout.
 ```yaml
 name: Qualys IAC Scan 
 on:
