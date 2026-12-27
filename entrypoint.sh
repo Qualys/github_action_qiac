@@ -48,48 +48,84 @@ echo "Action triggered by $GITHUB_EVENT_NAME event"
 
 if [ "$GITHUB_EVENT_NAME" = "push" ] || [ "$GITHUB_EVENT_NAME" = "pull_request" ]
 then
-    diff_base=HEAD^
-    if [ "$GITHUB_EVENT_NAME" = "push" ] && [ -n "$GITHUB_EVENT_PATH" ]; then
-        checked_out_commit=$(git rev-parse HEAD) || exit 1
-        diff_base=$(python - "$GITHUB_EVENT_PATH" "$checked_out_commit" <<'PYTHON'
+    SCANFOLDER=$(python3 - "$GITHUB_EVENT_NAME" "$GITHUB_EVENT_PATH" <<'PYTHON'
 import json
+import os
+from pathlib import Path
 import re
+import shutil
+import subprocess
 import sys
+import tempfile
+
+base = "HEAD^"
+if sys.argv[1] == "push":
+    try:
+        with open(sys.argv[2], encoding="utf-8") as event_file:
+            event = json.load(event_file)
+    except (OSError, ValueError):
+        sys.exit("[ERROR] Cannot read the push event. Check GITHUB_EVENT_PATH.")
+
+    if not isinstance(event, dict) or any(
+        not isinstance(event.get(key), str) or not re.fullmatch(r"[0-9a-f]{40}", event[key])
+        for key in ("before", "after")
+    ):
+        sys.exit("[ERROR] The push event must contain valid before and after commit IDs.")
+
+    zero_id = "0" * 40
+    if event["after"] == zero_id:
+        sys.exit(0)  # A deleted ref has no new files to scan.
+    try:
+        checked_out_commit = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+        pushed_commit = subprocess.check_output(
+            ["git", "rev-parse", "--verify", event["after"] + "^{commit}"], text=True
+        ).strip()
+    except subprocess.CalledProcessError:
+        sys.exit("[ERROR] Cannot resolve the pushed commit. Check out the pushed revision.")
+    if pushed_commit != checked_out_commit:
+        sys.exit("[ERROR] The checkout does not match the pushed commit.")
+    if event["before"] != zero_id:
+        base = event["before"]
 
 try:
-    with open(sys.argv[1], encoding="utf-8") as event_file:
-        event = json.load(event_file)
-    before = event["before"]
-    if not isinstance(before, str) or not re.fullmatch(r"[0-9a-f]{40}", before):
-        raise ValueError("invalid previous tip")
-    if event["after"] != sys.argv[2]:
-        raise ValueError("checkout does not match pushed commit")
-except (OSError, TypeError, KeyError, ValueError):
-    sys.exit("[ERROR] Cannot read the push range. Check that the checkout matches the pushed commit.")
+    records = subprocess.check_output(
+        ["git", "diff", "--raw", "-z", "--no-renames", "--diff-filter=AMT", base, "HEAD", "--"]
+    )
+except subprocess.CalledProcessError:
+    sys.exit("[ERROR] Cannot determine changed files. Use fetch-depth: 0 and ensure the comparison commit is available.")
 
-# A new ref has no previous tip, so retain the last-commit comparison.
-print("HEAD^" if before == "0" * 40 else before)
+workspace = Path.cwd()
+files = []
+entries = iter(records.split(b"\0"))
+for metadata, raw_path in zip(entries, entries):
+    mode = metadata.split()[1]
+    source = Path(os.fsdecode(raw_path))
+    if mode == b"120000":
+        if not source.is_file() or not source.resolve().is_relative_to(workspace):
+            continue
+    elif mode not in (b"100644", b"100755"):
+        continue  # The scanner stages files, not submodule directories.
+    files.append(source)
+
+if files:
+    staging = Path(tempfile.mkdtemp(prefix="qiacscanfolder_", dir=workspace))
+    try:
+        print("The following changed files were staged for scanning:", file=sys.stderr)
+        for source in files:
+            destination = staging / source
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(source, destination)
+            print(f"  {str(source)!r}", file=sys.stderr)
+    except OSError:
+        shutil.rmtree(staging, ignore_errors=True)
+        sys.exit(f"[ERROR] Cannot stage changed file {str(source)!r}.")
+    print(staging.name)
 PYTHON
-        ) || exit 1
-    fi
-
-    if ! changed_files=$(git diff --name-only --diff-filter=ACMRT "$diff_base" HEAD --); then
-        echo "[ERROR] Cannot determine changed files. Use fetch-depth: 0 and ensure the comparison commit is available." >&2
-        exit 1
-    fi
-    if [ -z "$changed_files" ]; then
+    ) || exit 1
+    if [ -z "$SCANFOLDER" ]; then
         echo "There are no files/folders to scan."
         echo "{\"version\": \"2.1.0\",\"runs\": [{\"tool\": {\"driver\": {\"name\": \"QualysIaCSecurity\",\"organization\": \"Qualys\"}},\"results\": []}]}" > response.sarif
         exit 0
-    else
-        echo "From the below files, Only the files with extensions supported by IaC module are included in the scan."
-        printf '%s\n' "$changed_files"
-        foldername="qiacscanfolder_$(date +%Y%m%d%H%M%S)"
-        mkdir "$foldername" || exit 1
-        printf '%s\n' "$changed_files" | while IFS= read -r file; do
-            cp --parents -- "$file" "$foldername" || exit 1
-        done || exit 1
-        SCANFOLDER="$foldername"
     fi
 else
     if [ "$SCANFOLDER" = "." ]
