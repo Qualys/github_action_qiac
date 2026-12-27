@@ -26,7 +26,7 @@ Note: the `actions/checkout` step is required to run before the scan action, oth
 ## Usage Examples
 
 ### Scan IaC in your repository on push event
-Note: In case of `push` event, the scan scope will be limited to the changed or newly added files only. This is to avoid the unnecessary scanning of files which are not part of this push event.
+For pushes to an existing branch, the action scans added or changed files between the previous tip and the pushed commit. Keep `fetch-depth: 0` so the comparison commit is available. For a newly created ref, the action compares the pushed commit with its first parent.
 ```yaml
 name: Qualys IAC Scan 
 on:

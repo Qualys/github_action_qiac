@@ -46,20 +46,49 @@ git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
 echo "Action triggered by $GITHUB_EVENT_NAME event"
 
-if [ $GITHUB_EVENT_NAME = "push" ] || [ $GITHUB_EVENT_NAME = "pull_request" ]
+if [ "$GITHUB_EVENT_NAME" = "push" ] || [ "$GITHUB_EVENT_NAME" = "pull_request" ]
 then
-    if [ $(git diff --name-only --diff-filter=ACMRT HEAD^ HEAD | wc -l) -eq "0" ]; then 
+    diff_base=HEAD^
+    if [ "$GITHUB_EVENT_NAME" = "push" ] && [ -n "$GITHUB_EVENT_PATH" ]; then
+        checked_out_commit=$(git rev-parse HEAD) || exit 1
+        diff_base=$(python - "$GITHUB_EVENT_PATH" "$checked_out_commit" <<'PYTHON'
+import json
+import re
+import sys
+
+try:
+    with open(sys.argv[1], encoding="utf-8") as event_file:
+        event = json.load(event_file)
+    before = event["before"]
+    if not isinstance(before, str) or not re.fullmatch(r"[0-9a-f]{40}", before):
+        raise ValueError("invalid previous tip")
+    if event["after"] != sys.argv[2]:
+        raise ValueError("checkout does not match pushed commit")
+except (OSError, TypeError, KeyError, ValueError):
+    sys.exit("[ERROR] Cannot read the push range. Check that the checkout matches the pushed commit.")
+
+# A new ref has no previous tip, so retain the last-commit comparison.
+print("HEAD^" if before == "0" * 40 else before)
+PYTHON
+        ) || exit 1
+    fi
+
+    if ! changed_files=$(git diff --name-only --diff-filter=ACMRT "$diff_base" HEAD --); then
+        echo "[ERROR] Cannot determine changed files. Use fetch-depth: 0 and ensure the comparison commit is available." >&2
+        exit 1
+    fi
+    if [ -z "$changed_files" ]; then
         echo "There are no files/folders to scan."
         echo "{\"version\": \"2.1.0\",\"runs\": [{\"tool\": {\"driver\": {\"name\": \"QualysIaCSecurity\",\"organization\": \"Qualys\"}},\"results\": []}]}" > response.sarif
         exit 0
     else
         echo "From the below files, Only the files with extensions supported by IaC module are included in the scan."
-        git diff --name-only --diff-filter=ACMRT HEAD^ HEAD
+        printf '%s\n' "$changed_files"
         foldername="qiacscanfolder_$(date +%Y%m%d%H%M%S)"
-        mkdir "$foldername"
-        git diff --name-only --diff-filter=ACMRT HEAD^ HEAD | while IFS= read -r file; do
-            cp --parents "$file" "$foldername"
-        done
+        mkdir "$foldername" || exit 1
+        printf '%s\n' "$changed_files" | while IFS= read -r file; do
+            cp --parents -- "$file" "$foldername" || exit 1
+        done || exit 1
         SCANFOLDER="$foldername"
     fi
 else
