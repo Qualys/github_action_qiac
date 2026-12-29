@@ -11,14 +11,14 @@ Note: Qualys IaC GitHub action supports below file formats for scanning.
 
 ## How to use the Qualys IaC GitHub Action
 
-1. Visit [GitHub configuration a workflow](https://help.github.com/en/actions/configuring-and-managing-workflows/configuring-a-workflow) to enable Github Action in your repository.
+1. Visit [Configuring a workflow](https://help.github.com/en/actions/configuring-and-managing-workflows/configuring-a-workflow) to enable the GitHub Action in your repository.
 2. Subscribe to Qualys CloudView and obtain Qualys credentials.
 3. Create GitHub Secrets for Qualys URL and authentication credentials.
    - For **Basic Authentication**: Create secrets for `URL`, `UNAME`, and `PASS`.
    - For **OIDC Authentication**: Create secrets for `URL`, `CLIENTID`, and `CLIENTSECRET`.
    - For **IDP Authentication**: Create secrets for `URL`, `CLIENTID`, `CLIENTSECRET`, and `TOKEN_URL`.
 
-Refer to [Encrypted secrets](https://docs.github.com/en/actions/reference/encrypted-secrets) for more details on how to setup secrets.
+Refer to [Encrypted secrets](https://docs.github.com/en/actions/reference/encrypted-secrets) for more details on how to set up secrets.
 4. Configure your workflow. In the actions section use `Qualys/github_action_qiac@main`
 Note: the `actions/checkout` step is required to run before the scan action, otherwise the action does not have access to the IaC files to be scanned.
 5. Optionally, supply parameters to customize GitHub action behaviour.
@@ -174,7 +174,7 @@ jobs:
 
 ```
 
-## Prerequisites for Qualys IaC GithHub Action
+## Prerequisites for Qualys IaC GitHub Action
 1. Valid Qualys Credentials and subscription of Qualys CloudView module.
 2. Use of `actions/checkout@v5` with ` fetch-depth: 0` before calling Qualys IaC GitHub action.
 3. Authentication credentials to be added in `secrets` and provided as `environment variables` to the Qualys IaC GitHub action:

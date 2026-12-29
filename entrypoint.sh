@@ -70,7 +70,7 @@ else
         echo "Scan Directory Path is - $SCANFOLDER"
     fi
 fi
- #Calling Iac CLI
+ #Calling IaC CLI
  echo "[INFO] Scanning Started at - $(date +"%Y-%m-%d %H:%M:%S")"
  if [ "$AUTHTYPE_UPPER" = "OIDC" ]; then
     echo "[INFO] AUTHTYPE: OIDC"
@@ -110,7 +110,7 @@ fi
     # Adding empty SARIF response in response.sarif file.
     # This issue is from github/codeql-action/upload-sarif@v1 side. 
     # Issue link: https://github.com/psalm/psalm-github-actions/issues/23
-    # This issue is an open state when this issue is resolved from the GitHub side we will remove below code line. Same for line no 13.
+    # This issue is in an open state; when this issue is resolved from the GitHub side we will remove below code line. Same for line no 13.
     echo "{\"version\": \"2.1.0\",\"runs\": [{\"tool\": {\"driver\": {\"name\": \"QualysIaCSecurity\",\"organization\": \"Qualys\"}},\"results\": []}]}" > response.sarif
  fi
 
