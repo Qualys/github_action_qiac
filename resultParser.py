@@ -67,7 +67,7 @@ if __name__ == '__main__':
     try:
         json_data = json.loads(data)
     except:
-        print ("Error occured while scanning. Please find the error logs below :")
+        print ("Error occurred while scanning. Please find the error logs below :")
         print(raw_data)
         exit(0)
     print_failed_checks(json_data)
